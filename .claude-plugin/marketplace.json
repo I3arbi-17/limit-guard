@@ -1,0 +1,6 @@
+{
+  "name": "limit-guard",
+  "owner": { "name": "I3arbi" },
+  "description": "limit-guard for Claude Code: keep your Pro usage limits in view and stop before paid extra usage",
+  "plugins": [{ "name": "limit-guard", "source": "./" }]
+}

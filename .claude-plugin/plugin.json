@@ -1,0 +1,9 @@
+{
+  "name": "limit-guard",
+  "version": "0.1.0",
+  "description": "Usage limits for Claude Pro, always in view above the prompt, with an automatic stop and checkpoint before you spill into paid extra usage",
+  "author": { "name": "I3arbi" },
+  "license": "MIT",
+  "repository": "https://github.com/I3arbi-17/limit-guard",
+  "types": "./types/index.d.ts"
+}
