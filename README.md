@@ -9,6 +9,7 @@ A Claude Code mod for people on the **Pro plan** who don't want to burn through 
 - **Live percentages.** A row above the prompt shows the 5-hour session limit and the weekly limit. The bars update as soon as Claude Code gets new figures: after each response, and every time a limit goes up a whole point. Each bar shows the time left until its reset; the countdowns and readings from other sessions refresh every 5 seconds.
 - **Colours.** Green below 50%, yellow turning orange from 50%, red from 10 points before the stop. A tick on the bar marks the threshold.
 - **Automatic stop.** At the threshold (90% by default, on both the 5-hour and the weekly limit) Claude gets your wrap-up message, finishes only the current operation and saves a checkpoint: it updates the progress file of the skill or MCP driving the work, or writes `CHECKPOINT.md` in the project folder. New messages then stay blocked until the limit resets or you unlock by hand.
+- **On/off.** The **Turn stop off** button in the row turns the stop and the block off and keeps only the bars; **Turn stop on** brings them back. Off releases a lock in place; back on past the threshold, the stop acts within 5 seconds. The choice holds across sessions.
 - **Several sessions.** The latest reading and an unlock apply to every open session.
 
 ## Commands

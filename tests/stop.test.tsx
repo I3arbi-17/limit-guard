@@ -235,3 +235,54 @@ test('an unlock in another session holds here until the reset', async ($, on) =>
   expect((await band.find({ type: 'Text', text: /^Unlocked$/ }))?.text).toBe('Unlocked')
   await band.unmount()
 })
+
+test('with the stop off the bars stay and nothing stops; back on it acts at the next tick', async ($, on) => {
+  const usage = { five: 50, week: 10 }
+  const { clock, sent } = engine(on, usage)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'toggle' })
+  expect((await band.find({ type: 'Text', text: /^Stop off$/ }))?.text).toBe('Stop off')
+  // The bars stay, with no tick for a stop.
+  const bars = (await band.findAll({ type: 'Svg' })).map(b => String(b.props.source))
+  expect(bars).toHaveLength(2)
+  expect(bars[0]).not.toContain('height="10"')
+  await band.unmount()
+
+  usage.five = 95
+  await clock.advance(5000)
+  expect(sent).toEqual([])
+  expect((await $.prompt.submit({ ...TYPED, text: 'go on' })).text).toBe('go on')
+
+  const again = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await again.press({ key: 'toggle' })
+  await again.unmount()
+  await clock.advance(5000)
+  // sent also holds the typed "go on".
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toContain("CHECKPOINT.md")
+})
+
+test('turning the stop off releases a lock', async ($, on) => {
+  const { clock, sent } = engine(on, { five: 95, week: 10 })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  expect(sent).toHaveLength(1)
+  await $.turn.complete(DONE)
+  expect((await $.prompt.submit({ ...TYPED, text: 'blocked' })).drop).toBeDefined()
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'toggle' })
+  await band.unmount()
+  expect((await $.prompt.submit({ ...TYPED, text: 'free' })).text).toBe('free')
+})
+
+test('a stop stored off sends nothing over the threshold', async ($, on) => {
+  const { clock, sent } = engine(on, { five: 95, week: 95 }, {
+    settings: { enabled: false, threshold: 90, watchWeekly: true, message: '' },
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(5000)
+  expect(sent).toEqual([])
+})

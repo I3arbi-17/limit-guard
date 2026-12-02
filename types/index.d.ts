@@ -6,8 +6,9 @@ export type Reading = { limits: Limit[]; at: number }
 // last changed; readAt: the last check, which the countdowns run from.
 export type Snapshot = { limits: Limit[]; dataAt: number; readAt: number }
 // The stop at a threshold: the percent, whether the weekly window counts too,
-// and the person's message to Claude on how to finish.
-export type StopSettings = { threshold: number; watchWeekly: boolean; message: string }
+// and the person's message to Claude on how to finish. enabled: false keeps
+// the bars and turns the stop and the block off.
+export type StopSettings = { enabled: boolean; threshold: number; watchWeekly: boolean; message: string }
 // off: watching. stopping: the wrap-up was sent and its turn runs. locked: new
 // prompts are dropped. paused: unlocked by hand while still over the threshold.
 export type StopGuard = 'off' | 'stopping' | 'locked' | 'paused'

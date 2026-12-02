@@ -13,7 +13,7 @@ const DEFAULT_MESSAGE =
 // Always sent after the person's message: where the checkpoint goes.
 const CHECKPOINT_RULE =
   'Then save a checkpoint of where you stop. If the work is driven by a skill or an MCP that tracks progress in its own file (for example the superpowers plan or task list), update that file in the format it uses. Otherwise write CHECKPOINT.md in the project folder with: what was done, where you stopped, the next steps and the files touched. After the checkpoint, stop and do not start anything else.'
-const DEFAULTS: StopSettings = { threshold: 90, watchWeekly: true, message: DEFAULT_MESSAGE }
+const DEFAULTS: StopSettings = { enabled: true, threshold: 90, watchWeekly: true, message: DEFAULT_MESSAGE }
 
 // Change a tag when its type's fields change: it declines what an earlier
 // version stored, which outlives a reload.
@@ -24,11 +24,11 @@ const snapshot = atom({ plugin: 'limit-guard', key: 'snapshot' } as const, null,
 const own = atom({ plugin: 'limit-guard', key: 'own' } as const, null, { shape: 'reading-1' })
 // Settings live in $.store across sessions; mirrored here so a change redraws.
 const settings = atom({ plugin: 'limit-guard', key: 'settings' } as const, DEFAULTS, {
-  shape: 'settings-1',
+  shape: 'settings-2',
 })
 // What the settings card edits until Save.
 const draft = atom({ plugin: 'limit-guard', key: 'draft' } as const, DEFAULTS, {
-  shape: 'settings-1',
+  shape: 'settings-2',
 })
 const guard = atom({ plugin: 'limit-guard', key: 'guard' } as const, 'off')
 // True while the settings card is open in the band above the prompt.
@@ -40,6 +40,7 @@ const asSettings = (v: unknown): StopSettings => {
   const t = o.threshold
 
   return {
+    enabled: typeof o.enabled === 'boolean' ? o.enabled : DEFAULTS.enabled,
     threshold: typeof t === 'number' && t >= 1 && t <= 100 ? t : DEFAULTS.threshold,
     watchWeekly: typeof o.watchWeekly === 'boolean' ? o.watchWeekly : DEFAULTS.watchWeekly,
     message: typeof o.message === 'string' ? o.message : DEFAULTS.message,
@@ -92,8 +93,9 @@ const rowsOf = (snap: Snapshot | null) => {
   return WINDOWS.map(w => ({ ...w, limit: limits.find(l => l.kind === w.kind) }))
 }
 
+// With the stop off no window is watched: no tick, colours run to 100%.
 const watches = (kind: string, s: StopSettings) =>
-  kind === 'five_hour' || (s.watchWeekly && kind === 'seven_day')
+  s.enabled && (kind === 'five_hour' || (s.watchWeekly && kind === 'seven_day'))
 
 // The highest reading among the windows the stop watches; null with none.
 const watched = (snap: Snapshot | null, s: StopSettings) => {
@@ -199,12 +201,28 @@ async function stop($: EngineInterface, message: string) {
   }
 }
 
+// Settings live in $.store: a change saved in another session holds here at the next tick.
+async function syncSettings($: EngineInterface) {
+  const s = asSettings(await $.store.get('settings'))
+  if (JSON.stringify(s) !== JSON.stringify(await read($, settings))) {
+    await update($, settings, () => s)
+  }
+
+  return s
+}
+
 // After each reading: stop at the threshold, unlock once the limit is below it.
 async function check($: EngineInterface, snap: Snapshot) {
-  const s = await read($, settings)
+  const s = await syncSettings($)
+  const g = await read($, guard)
+  // Stop off: nothing is sent and nothing is blocked; a lock in place is released.
+  if (!s.enabled) {
+    if (g !== 'off') await update($, guard, () => 'off')
+
+    return
+  }
   const pct = watched(snap, s)
   if (pct === null) return
-  const g = await read($, guard)
   if (pct < s.threshold) {
     if (g === 'locked' || g === 'paused') await update($, guard, () => 'off')
 
@@ -265,6 +283,15 @@ async function save($: EngineInterface) {
   return s
 }
 
+// The row's on/off button: off keeps only the bars.
+async function setEnabled($: EngineInterface, enabled: boolean) {
+  const s = { ...(await read($, settings)), enabled }
+  await update($, settings, () => s)
+  await $.store.set('settings', s)
+  if (!enabled) await update($, guard, () => 'off')
+  $.ui.toast(enabled ? 'Limit Guard: automatic stop on.' : 'Limit Guard: automatic stop off, only the bars stay.')
+}
+
 async function unlock($: EngineInterface) {
   const s = await read($, settings)
   // The pause lasts until the latest reset among the watched windows past the stop.
@@ -290,8 +317,7 @@ export const register: Register = on => {
       name: 'limits',
       description: 'Limit Guard: /limits settings, unlock',
     })
-    const kept = asSettings(await $.store.get('settings'))
-    await update($, settings, () => kept)
+    await syncSettings($)
     await tick()
     $.clock.every(EVERY_MS, () => void tick())
 
@@ -545,8 +571,16 @@ export const register: Register = on => {
             dimColor={g === 'off'}
             color={g === 'off' ? undefined : g === 'locked' ? 'error' : 'warning'}
           >
-            {g === 'off' ? `Stop at ${s.threshold}%` : g === 'locked' ? 'Stopped' : g === 'stopping' ? 'Wrapping up' : 'Unlocked'}
+            {g !== 'off'
+              ? g === 'locked' ? 'Stopped' : g === 'stopping' ? 'Wrapping up' : 'Unlocked'
+              : s.enabled ? `Stop at ${s.threshold}%` : 'Stop off'}
           </Text>
+          <Button
+            key="toggle"
+            plain
+            label={s.enabled ? 'Turn stop off' : 'Turn stop on'}
+            onPress={() => setEnabled($, !s.enabled)}
+          />
           <Button key="settings" plain label="Settings" onPress={() => openSettings($)} />
         </Box>
       </Box>
